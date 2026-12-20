@@ -1,15 +1,9 @@
 # Ulanzi TC001: AWTRIX 3 → AWTRIX NG without opening the clock
 
 How an Ulanzi TC001 (ESP32, 4 MB flash, CH340 USB-serial) was moved from AWTRIX 3 0.98 to
-[AWTRIX NG](https://blueforcer.github.io/awtrix-ng/) 1.3.0 **when flashing over USB was impossible**.
-Done 2026-12-20. Nothing here is a generic tool: read it as a
+[AWTRIX NG](https://blueforcer.github.io/awtrix-ng/) 1.3.0, when the normal routes failed, and how the
+Home Assistant automations were ported. Done 2026-12-20. Nothing here is a generic tool: read it as a
 worked example and check every address and offset against your own clock.
-
-## Why this exists
-
-NG is a rewrite, not an in-place upgrade: the documented way to install it is a USB flash with
-esptool or the web installer. On this clock that never worked, and the owner did not want to open it.
-The rest of this repo is the workaround.
 
 ## Why the normal routes failed
 
@@ -98,7 +92,7 @@ Serial commands (460800 baud, newline terminated): `info`, `dump`, `reboot`, `pu
 
 ## Procedure that worked
 
-1. Back up AWTRIX 3 (settings, icons).
+1. Back up AWTRIX 3 (settings, icons) and the Home Assistant automations.
 2. Download the NG release `usb-awtrix-ng.zip`; take `usb-awtrix-ng-4mb.bin`.
 3. Build the stager, upload `firmware.bin` through the clock's `/update` page, wait for the reboot.
    The clock is then dark; its Wi-Fi is the access point `TC001-RECOVERY`.
@@ -111,10 +105,36 @@ Serial commands (460800 baud, newline terminated): `info`, `dump`, `reboot`, `pu
    After the reset the port may stay silent until the next RTS reset; pulse RTS once to read the log.
 6. Join that hotspot (`http://192.168.4.1`), enter the Wi-Fi.
 7. Configure NG over its API (`PUT /api/v1/system`): `mqttEnabled`, `mqttHost`, `mqttPort`,
-   `mqttPrefix` = the old prefix so existing MQTT topics stay valid; reboot.
+   `mqttPrefix` = the old prefix so the Home Assistant topics stay valid, `haDiscovery: true`; reboot.
    MQTT host/port were recovered from the old settings found in the flash dump.
 8. Upload icons: `POST /api/v1/files?dir=/ICONS` (multipart field `file`, name `<id>.gif`).
 9. Set the app order: `PUT /api/v1/apps/order` with `{"order":[...],"disabled":[]}`.
+10. Port Home Assistant (below), then remove the old device's retained MQTT discovery topics
+    (`homeassistant/<component>/<uid>/<id>/config`, publish an empty retained payload; save them
+    first) so no ghost entities remain.
+
+## Home Assistant: what changes between AWTRIX 3 and NG
+
+| AWTRIX 3 | NG |
+|---|---|
+| `<prefix>/custom/<name>` | `<prefix>/cmd/apps/pushed/<name>` |
+| `"duration": 7` (s) | `"durationMs": 7000` |
+| `rainbow: true` | `"textColor": "palette", "palette": "Rainbow"` |
+| `textOffset`, `progressC` | `textOffsetX`, `progressColor` |
+| `pushIcon`, `textCase` | no equivalent: remove (strict validation, else HTTP 422) |
+| indicator topic with an RGB array | `<prefix>/cmd/indicators/N` with `{"color":"#RRGGBB"}`; `{}` resets |
+| app order set through the push messages | `<prefix>/cmd/apps/order` |
+
+`homeassistant/ha_migrate_ng.py` is the script used (dry run by default, `--apply` writes, backs up each
+automation first, logs in with the HA auth flow from a password file you delete afterwards). The
+automation ids in it belong to the author's instance.
+
+Two real bugs were also fixed in the author's tempo automations (wrong RGB for "Tomorrow White/Red",
+and a date template that never matched in "Switch Off EDF Tempo Indicator").
+
+Check: trigger the real automations with conditions
+(`automation.trigger` with `skip_condition: false`) and read the `light.<device>_indicator_N` states.
+
 ## Going back to AWTRIX 3
 
 Not tested. NG's slots hold an AWTRIX 3 image, but AWTRIX 3 expects its own partition table. The same
@@ -124,7 +144,7 @@ and rehearsal steps first.
 ## Security
 
 - The flash dump contains the Wi-Fi password: never publish it. `firmware/` is git-ignored.
-- Do not paste the clock's web credentials in chats. Rotate them if you did.
+- Do not paste Home Assistant or clock credentials in chats. Rotate them if you did.
 - The `esp_rom_*` hang and the register-level watchdog code are specific to this chip and ROM; do not
   reuse the engine on another board without redoing the QEMU and rehearsal steps.
 
@@ -133,6 +153,7 @@ and rehearsal steps first.
 ```
 stager/        PlatformIO project (firmware that does the copy)
 tools/         tool.py (serial helper), qemu_test.py (virtual install), flash_usb_attempt.py (the route that failed)
+homeassistant/ ha_migrate_ng.py (automation port, example)
 ```
 
 Not in the repo (git-ignored): `firmware/` (NG zip, AWTRIX 3 bin, your dump), `qemu/` (Espressif QEMU build).
