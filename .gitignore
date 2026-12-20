@@ -1,0 +1,6 @@
+__pycache__/
+.pio/
+qemu/
+firmware/
+*.pw
+*pw*.txt
