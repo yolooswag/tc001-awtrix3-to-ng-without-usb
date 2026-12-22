@@ -1,6 +1,7 @@
 """Gated runner around the stager. Every subcommand stops at the first doubt and never forces anything.
 
   python tools/stage.py check                        read `info`, compare it with the stock layout this repo was built for
+  python tools/stage.py verify <image>               esptool image-info on the bootloader and the app inside the image (checksums, SHA-256)
   python tools/stage.py compare <dump> <image>       compare flash header and partition tables of the stock dump and the image
   python tools/stage.py dump <out.bin>               save the whole flash (never overwrites) plus <out.bin>.sha256
   python tools/stage.py park <image> <dump>          put the image at 0x250000, read its CRC three times
@@ -148,6 +149,25 @@ def compare(dump_path, image_path):
           "a 4 MB flash and must not need data the dump shows outside them.")
 
 
+def verify(path):
+    """esptool cannot read the whole flash image (sector 0 is 0xFF), so check the bootloader and the app separately."""
+    import subprocess, tempfile
+    load_image(path)  # layout and length first
+    raw = open(path, "rb").read()
+    tmp = tempfile.mkdtemp()
+    for name, lo, hi in (("bootloader", 0x1000, 0x8000), ("app", 0x10000, len(raw))):
+        part = os.path.join(tmp, name + ".bin")
+        open(part, "wb").write(raw[lo:hi])
+        r = subprocess.run([sys.executable, "-m", "esptool", "image-info", part], capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        if r.returncode != 0:
+            die(f"esptool could not read the {name}: {out.strip()[-200:]} (is esptool installed? pip install esptool)")
+        if "(valid)" not in out or "invalid" in out.lower():
+            die(f"esptool does not report valid checksums for the {name}:\n{out}")
+        print(f"{name}: " + ", ".join(l.strip() for l in out.splitlines() if l.startswith(("Checksum", "Validation hash", "Chip ID", "Flash size"))))
+    print("OK: bootloader and app checksums and SHA-256 are valid")
+
+
 def dump(s, out):
     if os.path.exists(out):
         die(f"{out} exists; this tool never overwrites a dump")
@@ -288,8 +308,10 @@ def go(s, d, dump_path):
 
 
 def main(a):
-    if not a or a[0] not in ("check", "compare", "dump", "park", "rehearse", "dry", "go"):
+    if not a or a[0] not in ("check", "compare", "verify", "dump", "park", "rehearse", "dry", "go"):
         sys.exit(__doc__)
+    if a[0] == "verify":
+        return verify(a[1])
     if a[0] == "compare":
         return compare(a[1], a[2])
     if a[0] == "go" and not (sys.stdin.isatty() and sys.stdout.isatty()):

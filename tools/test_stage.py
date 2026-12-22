@@ -143,6 +143,12 @@ def test_compare():
     assert "flash_size" in dies(stage.compare, a, b)
 
 
+def test_verify_rejects_bad_image():
+    p = os.path.join(tempfile.mkdtemp(), "bad.bin")
+    open(p, "wb").write(image())  # right layout bytes, but not real bootloader/app images
+    assert "esptool" in dies(stage.verify, p)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

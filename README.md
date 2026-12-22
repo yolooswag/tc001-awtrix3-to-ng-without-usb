@@ -109,7 +109,7 @@ at `0x1000` (bootloader, table, otadata, app). Sector 0 is never touched.
 ## Safety work before the real install
 
 1. **Full flash dump** of the stock 4 MB over serial (`dump` command of the stager) for reference.
-2. **Image validation offline**: `esptool image-info` (checksums and SHA-256 of bootloader and app),
+2. **Image validation offline**: `python tools/stage.py verify <image>` (`esptool image-info` on the bootloader and the app: checksums and SHA-256),
    flash parameters identical to the stock bootloader (DIO, 4 MB, 40 MHz), partition table MD5 entry.
 3. **QEMU** (Espressif fork, `qemu-system-xtensa -machine esp32`): `tools/qemu_test.py` builds a virtual
    4 MB flash like the clock's (stock bootloader and table, stager in app0, NG parked), runs the real

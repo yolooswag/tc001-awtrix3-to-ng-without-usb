@@ -51,8 +51,14 @@ try:
     print("stager booted in QEMU")
     mark = len(log)
     send(f"install {len(ng)} {zlib.crc32(ng):x} YES")
-    wait_for(b"COPY-START", 20)
-    time.sleep(120 if b"COPY-START" in bytes(log) else 5)  # copy + reset + first boot of the new image
+    if wait_for(b"COPY-START", 20):
+        start = bytes(log).find(b"COPY-START")
+        t0 = time.time()
+        while b"Z" not in bytes(log)[start:] and time.time() - t0 < 1800:  # the copy engine prints Z when it is done (slow in QEMU)
+            time.sleep(1)
+        time.sleep(10)  # reset + first boot of the new image
+    else:
+        time.sleep(5)  # refused: nothing to wait for
     print("serial after install command:\n", bytes(log[mark:]).decode("utf-8", "replace")[:1500])
 finally:
     p.kill()
