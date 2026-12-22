@@ -11,7 +11,8 @@
 park, rehearse, dry and go refuse to start unless <dump> exists and matches its .sha256: nothing writes before a dump.
 
 TC001_PORT is the serial port. Opening the port resets the chip on Windows, so each run waits for the stager to boot again.
-Status: written after the real install; unit-tested with a fake port only (tools/test_stage.py), never run on a real clock.
+Status: written after the real install. Tested offline with a fake port (tools/test_stage.py) and end to end against the real
+stager in QEMU (tools/qemu_stage_test.py). Never run on a real clock: USB timing and the NG boot log are unverified.
 """
 import hashlib, json, os, re, sys, time, zlib
 
@@ -22,6 +23,7 @@ def _load_tool():
 
 
 PARK, PARK_MAX, FLASH = 0x250000, 0x1A0000, 0x400000
+COPY_SCALE = 1  # multiplies the copy time-outs below (tuned for the real chip, ~20 s per install); the QEMU test raises it
 # stock AWTRIX 3 / Arduino default.csv on a 4 MB TC001: label -> (address, size)
 STOCK = {"otadata": (0xE000, 0x2000), "app0": (0x10000, 0x140000), "app1": (0x150000, 0x140000), "spiffs": (0x290000, 0x160000)}
 STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".stage-state.json")
@@ -43,7 +45,7 @@ def cmd(s, line, wait=4.0):
 
 
 def flash_crc(s, addr, n):
-    return _load_tool().flash_crc(s, addr, n)
+    return crc_of(s, addr, n, 120)
 
 
 def need_dump(path):
@@ -54,10 +56,24 @@ def need_dump(path):
         die(f"{path} does not match its .sha256: the dump is damaged. Do not go on.")
 
 
-def crc_of(s, addr, n, wait):
-    m = re.search(r"CRC ([0-9a-f]{8})", cmd(s, f"crc {addr:x} {n}", wait))
+def ask(s, line, markers, timeout):
+    """Send a line, return the reply as soon as one of the markers appears (or after `timeout` seconds)."""
+    s.reset_input_buffer()
+    s.write((line + "\n").encode())
+    buf, t = b"", time.time()
+    while not any(m in buf for m in markers) and time.time() - t < timeout:
+        buf += s.read(256)
+    return buf.decode("utf-8", "replace")
+
+
+def crc_of(s, addr, n, timeout):
+    t = time.time()
+    out = ask(s, f"crc {addr:x} {n}", [b"CRC "], timeout)
+    m = re.search(r"CRC ([0-9a-f]{8})", out)
     if not m:
-        die("no CRC reply from the stager")
+        die(f"no CRC reply from the stager within {timeout} s")
+    s.read(8)  # the rest of the line
+    print(f"  crc of 0x{n:x} bytes at 0x{addr:x} took {time.time() - t:.1f} s")
     return int(m.group(1), 16)
 
 
@@ -224,7 +240,7 @@ def rehearse(s, d, repeat, dst, n):
     buf = read_until(s, b"COPY-START", 20, show=False)
     if b"COPY-START" not in buf:
         die("the stager did not start the rehearsal: " + buf.decode("utf-8", "replace")[-200:])
-    buf = read_until(s, b"Z", 60 + 30 * repeat, buf.split(b"COPY-START", 1)[1])
+    buf = read_until(s, b"Z", (60 + 30 * repeat) * COPY_SCALE, buf.split(b"COPY-START", 1)[1])
     if b"Z" not in buf:
         die("no end marker from the copy engine; do not go on. Power-cycle and ask the human.")
     read_until(s, b"TC001 STAGER", 40)
@@ -237,7 +253,7 @@ def rehearse(s, d, repeat, dst, n):
 
 def dry(s, d):
     crc = park(s, d)
-    out = cmd(s, f"install {len(d)} {crc:x} DRY", 8)
+    out = ask(s, f"install {len(d)} {crc:x} DRY", [b"INSTALL-DRY-OK", b"ERR"], 60)
     print(out.strip())
     if "INSTALL-DRY-OK" not in out or "bootloader=1 table=1 app=1" not in out:
         die("the dry run did not answer INSTALL-DRY-OK with all three checks at 1. Do NOT install.")
@@ -265,7 +281,7 @@ def go(s, d, dump_path):
     if b"COPY-START" not in buf:
         die("the stager refused, nothing was copied: " + buf.decode("utf-8", "replace")[-300:])
     print("\nCOPY STARTED. Do not touch anything for about a minute.")
-    read_until(s, b"Z", 240, buf.split(b"COPY-START", 1)[1])
+    read_until(s, b"Z", 240 * COPY_SCALE, buf.split(b"COPY-START", 1)[1])
     s.baudrate = 115200  # NG talks 115200: switch without closing the port (closing resets the chip)
     boot = read_until(s, b"AWTRIX NG", 90)
     print("\nRESULT:", "NG booted" if b"AWTRIX NG" in boot else "no NG boot line seen: read the log above, then see AGENT.md 'Recovery'")

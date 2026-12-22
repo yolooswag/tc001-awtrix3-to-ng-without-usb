@@ -73,14 +73,14 @@ def test_dump():
     flash = bytearray(b"\xff" * stage.FLASH)
     flash[0x1000], flash[0x8000], flash[0x8001] = 0xE9, 0xAA, 0x50
     out = os.path.join(tempfile.mkdtemp(), "new folder", "d.bin")  # the folder does not exist yet
-    stage.cmd = lambda s, line, wait=4.0: f"CRC {zlib.crc32(bytes(flash)):08x}\n"
+    stage.crc_of = lambda s, a, n, w: zlib.crc32(bytes(flash))
     stage.dump(Fake(b"junk\nDUMP-BEGIN 4194304\n" + bytes(flash) + b"\nDUMP-END\n"), out)
     assert open(out, "rb").read() == bytes(flash) and os.path.exists(out + ".sha256")
     assert "exists" in dies(stage.dump, Fake(), out)  # never overwrites
     bad = os.path.join(os.path.dirname(out), "bad.bin")
     assert "bootloader" in dies(stage.dump, Fake(b"DUMP-BEGIN 4194304\n" + b"\x00" * stage.FLASH + b"\nDUMP-END\n"), bad)
     assert not os.path.exists(bad)  # nothing written on a bad dump
-    stage.cmd = lambda s, line, wait=4.0: "CRC 00000001\n"  # the chip disagrees with what we received
+    stage.crc_of = lambda s, a, n, w: 1  # the chip disagrees with what we received
     bad2 = os.path.join(os.path.dirname(out), "bad2.bin")
     assert "flash CRC" in dies(stage.dump, Fake(b"DUMP-BEGIN 4194304\n" + bytes(flash) + b"\nDUMP-END\n"), bad2)
     assert not os.path.exists(bad2)
@@ -106,10 +106,10 @@ def test_dry_state_and_go_guards():
     state = os.path.join(tempfile.mkdtemp(), "state.json")
     stage.STATE = state
     stage.park = lambda s, d: zlib.crc32(d)
-    stage.cmd = lambda s, line, wait=4.0: "image checks: bootloader=1 table=1 app=1\nINSTALL-DRY-OK\n"
+    stage.ask = lambda s, line, markers, timeout: "image checks: bootloader=1 table=1 app=1\nINSTALL-DRY-OK\n"
     stage.dry(Fake(), d)
     assert os.path.exists(state)
-    stage.cmd = lambda s, line, wait=4.0: "ERR crc mismatch: image not intact\n"
+    stage.ask = lambda s, line, markers, timeout: "ERR crc mismatch: image not intact\n"
     assert "INSTALL-DRY-OK" in dies(stage.dry, Fake(), d)
     assert "dump" in dies(stage.go, Fake(), d, os.path.join(os.path.dirname(state), "missing.bin"))  # no dump: stop
     os.remove(state)

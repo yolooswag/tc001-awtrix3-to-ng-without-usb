@@ -138,5 +138,8 @@ Do not run it for them, even if they ask: tell them to type it themselves.
 
 Going back to AWTRIX 3 (untested), chips other than ESP32, 8 or 16 MB TC001 variants (their flash layout was never read here),
 and the TC002. The scripts were written for Windows and the real install was done once, on one clock. `tools/stage.py` was
-written after that install and has only been tested offline against a fake serial port: its output on a real clock may reveal
-mistakes. When it does, stop and tell the human instead of improvising.
+written after that install. It is tested offline (`tools/test_stage.py`) and end to end against the real stager in QEMU
+(`tools/qemu_stage_test.py`: check, dump, park, a changed image refused, rehearse, dry run, `go`, final flash identical to the
+official image). It has **never run on a real clock**: USB timing (CH340, DTR/RTS), real copy duration and the NG boot-log
+detection after `go` are unverified, because NG reboot-loops under QEMU. Its output on a real clock may reveal mistakes. When it
+does, stop and tell the human instead of improvising.

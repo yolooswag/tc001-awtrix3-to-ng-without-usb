@@ -209,7 +209,8 @@ LICENSE        MIT
 stager/        PlatformIO project (firmware that does the copy)
 AGENT.md       rules and gates for an AI agent (and a checklist for humans)
 tools/         stage.py (gated runner), tool.py (serial helper), qemu_test.py (virtual install),
-               test_stage.py (offline tests), flash_usb_attempt.py (the route that failed)
+               test_stage.py (offline tests), qemu_stage_test.py (stage.py against the stager in QEMU),
+               flash_usb_attempt.py (the route that failed)
 homeassistant/ ha_migrate_ng.py (automation port, example)
 ```
 
