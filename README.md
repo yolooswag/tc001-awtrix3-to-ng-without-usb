@@ -194,6 +194,7 @@ and rehearsal steps first.
 ## Layout
 
 ```
+LICENSE        MIT
 stager/        PlatformIO project (firmware that does the copy)
 tools/         tool.py (serial helper), qemu_test.py (virtual install), flash_usb_attempt.py (the route that failed)
 homeassistant/ ha_migrate_ng.py (automation port, example)
