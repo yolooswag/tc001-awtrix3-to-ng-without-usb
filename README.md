@@ -5,6 +5,49 @@ How an Ulanzi TC001 (ESP32, 4 MB flash, CH340 USB-serial) was moved from AWTRIX 
 Home Assistant automations were ported. Done 2026-12-20. Nothing here is a generic tool: read it as a
 worked example and check every address and offset against your own clock.
 
+> [!WARNING]
+> **You can brick the clock.** This is a record of what worked on one device, not a tool or a guide with guarantees. It
+> is provided as is, without any support or warranty (see `LICENSE`). If you follow it you do so at your own risk. It is
+> not affiliated with Ulanzi or with the AWTRIX authors.
+
+## Read this before you touch anything
+
+**Is your clock the same?** Everything here was checked on one Ulanzi TC001: ESP32, 4 MB flash, CH340 USB-serial, AWTRIX 3
+0.98. A different flash size, board revision or partition table makes every offset in this repository wrong. Dump the
+flash first, read its partition table, and compare it with the "old layout" below. If it differs, stop.
+
+**The point of no return.** During the copy (about 20 s) the clock has no working bootloader. A power cut, a USB glitch or a
+reset in that window **bricks it**, and the only recovery is to open the clock and short GPIO0 to enter the ROM download mode.
+The stager's recovery hotspot only helps while the bootloader is intact. No test in this repository removes that risk.
+
+Before you run the real `install`:
+
+1. **Dump the whole flash and keep the file** (`dump`). It is your only way back. It contains your Wi-Fi password: never
+   publish it, never commit it.
+2. **Use the right image.** For a 4 MB clock that is `usb-awtrix-ng-4mb.bin`, never the 8 MB or 16 MB variants. Check its
+   checksums offline with `esptool image-info`.
+3. **Rehearse first.** Run `rehearse` and the QEMU test (`tools/qemu_test.py`). The QEMU test also proves that a corrupted
+   image is refused. Do not skip it because the code looks simple.
+4. **Check the parked image three times.** `crc 250000 <len>` must give the same value every time and must equal the CRC32
+   you compute on the PC. On the author's clock the first attempt gave a different CRC and the stager refused to install, which is
+   what it is for. If the CRC is not stable, do not install.
+5. **Run `install ... DRY` and wait for `INSTALL-DRY-OK`** before `install ... YES`. Never replace the checks to force it.
+6. **Power.** Use a stable USB port and power supply, a PC that cannot sleep or hibernate, and nothing else running on the
+   machine. On a laptop, plug it in.
+7. **One serial session.** Opening or closing the COM port on Windows toggles DTR/RTS and resets the chip. A rehearsal was
+   corrupted that way. Close every program that uses the port, then run the install from **one process that keeps the port
+   open** until NG has booted. Do not unplug, re-open the terminal or let anything touch the port meanwhile.
+8. **Do not interrupt it**, even if the output looks stuck. Wait for the reset and the NG boot log.
+
+Other things to know:
+
+- The ROM SPI-flash routines hang on this chip. The copy engine uses driver operations and runs from IRAM with the
+  watchdogs disabled. **Do not reuse it on another board** without redoing the QEMU and rehearsal steps there.
+- The stager opens a Wi-Fi hotspot (`TC001-RECOVERY`, password `12345678`) so anyone nearby could upload firmware to it. It
+  only exists until NG replaces it; do not leave a clock in that state.
+- Going back to AWTRIX 3 is **not tested**.
+- The Home Assistant script is an example for the author's instance (ids, user, prefix). Always run it as a dry run first.
+
 ## Why the normal routes failed
 
 | Route | Result |
