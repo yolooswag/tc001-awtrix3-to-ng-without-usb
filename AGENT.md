@@ -83,11 +83,14 @@ Treat this as porting the project, not as following it. In this order, and show 
 | 1 | Host ready | `pip install pyserial`; PlatformIO; esptool for `image-info`; download `usb-awtrix-ng.zip` from the [AWTRIX NG releases](https://github.com/Blueforcer/awtrix-ng/releases) and take `usb-awtrix-ng-4mb.bin` | tools run; file present |
 | 2 | Image sane | `esptool image-info usb-awtrix-ng-4mb.bin` (checksums, SHA-256) | no error |
 | 3 | Stager built and loaded | `cd stager && pio run -e inspector`, upload `firmware.bin` through the clock's `/update` page (the human does it in their browser), wait for the reboot. The clock is then dark and offers the Wi-Fi `TC001-RECOVERY` | `info` answers |
-| 4 | **Same clock?** and **dump** | `TC001_PORT=<port> python tools/stage.py check`, then `python tools/stage.py dump firmware/backup/tc001-stock-4mb-dump.bin` (about 90 s, never overwrites), then `python tools/stage.py compare firmware/backup/tc001-stock-4mb-dump.bin <image>` | layout matches; dump written with `.sha256`; human copied it elsewhere; headers identical |
+| 4 | **Same clock?** and **dump** | set the port (`export TC001_PORT=<port>` in bash, `$env:TC001_PORT="<port>"` in PowerShell), `python tools/stage.py check`, then `python tools/stage.py dump firmware/backup/tc001-stock-4mb-dump.bin` (about 90 s, never overwrites, checks the data against the chip's own CRC before writing), then `python tools/stage.py compare firmware/backup/tc001-stock-4mb-dump.bin <image>` | layout matches; dump written with `.sha256`; human copied it elsewhere; headers identical |
 | 5 | QEMU | build or install Espressif's QEMU for `esp32` into `qemu/`, `pio run -e qemu`, then `python tools/qemu_test.py` and `python tools/qemu_test.py --mutate-last-sector` | first: "identical to the official NG image: True"; second: refused, nothing written |
-| 6 | Park, rehearse, dry run | `python tools/stage.py park <image>` (CRC read 3 times), `python tools/stage.py rehearse <image>` (default 2 x 1 MB copy, needs the stager in `app0`), `python tools/stage.py dry <image>` | CRCs identical and equal to the PC's; rehearsal CRC identical; `INSTALL-DRY-OK` with `bootloader=1 table=1 app=1` |
+| 6 | Park, rehearse, dry run | `python tools/stage.py park <image> <dump>` (CRC read 3 times), `python tools/stage.py rehearse <image> <dump>` (default 2 x 1 MB copy, needs the stager in `app0`), `python tools/stage.py dry <image> <dump>` | CRCs identical and equal to the PC's; rehearsal CRC identical; `INSTALL-DRY-OK` with `bootloader=1 table=1 app=1` |
 | 7 | Hand-over | give the human the exact command and checklist | human runs it |
 | 8 | After | read the NG boot log, set up Wi-Fi, configure NG, restore apps | NG boot line seen |
+
+`park`, `rehearse`, `dry` and `go` refuse to start unless the dump argument exists and matches its `.sha256`: the dump rule is enforced in
+code, not only here.
 
 Gate 6 overwrites the parking area, and with it the old SPIFFS (AWTRIX 3 settings and icons). From this point the clock is no
 longer a working AWTRIX 3, only recoverable from the dump. Say so before you run `park`.

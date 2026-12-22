@@ -72,13 +72,22 @@ def test_load_image():
 def test_dump():
     flash = bytearray(b"\xff" * stage.FLASH)
     flash[0x1000], flash[0x8000], flash[0x8001] = 0xE9, 0xAA, 0x50
-    out = os.path.join(tempfile.mkdtemp(), "d.bin")
+    out = os.path.join(tempfile.mkdtemp(), "new folder", "d.bin")  # the folder does not exist yet
+    stage.cmd = lambda s, line, wait=4.0: f"CRC {zlib.crc32(bytes(flash)):08x}\n"
     stage.dump(Fake(b"junk\nDUMP-BEGIN 4194304\n" + bytes(flash) + b"\nDUMP-END\n"), out)
     assert open(out, "rb").read() == bytes(flash) and os.path.exists(out + ".sha256")
     assert "exists" in dies(stage.dump, Fake(), out)  # never overwrites
     bad = os.path.join(os.path.dirname(out), "bad.bin")
     assert "bootloader" in dies(stage.dump, Fake(b"DUMP-BEGIN 4194304\n" + b"\x00" * stage.FLASH + b"\nDUMP-END\n"), bad)
     assert not os.path.exists(bad)  # nothing written on a bad dump
+    stage.cmd = lambda s, line, wait=4.0: "CRC 00000001\n"  # the chip disagrees with what we received
+    bad2 = os.path.join(os.path.dirname(out), "bad2.bin")
+    assert "flash CRC" in dies(stage.dump, Fake(b"DUMP-BEGIN 4194304\n" + bytes(flash) + b"\nDUMP-END\n"), bad2)
+    assert not os.path.exists(bad2)
+    stage.need_dump(out)  # the good dump passes the guard
+    open(out, "ab").write(b"x")  # damaged afterwards
+    assert "damaged" in dies(stage.need_dump, out)
+    assert "no stock dump" in dies(stage.need_dump, out + ".missing")
 
 
 def test_crc_gate():
@@ -105,7 +114,20 @@ def test_dry_state_and_go_guards():
     assert "dump" in dies(stage.go, Fake(), d, os.path.join(os.path.dirname(state), "missing.bin"))  # no dump: stop
     os.remove(state)
     assert "dry-run record" in dies(stage.go, Fake(), d, "x")
-    assert "terminal" in dies(stage.main, ["go", "i.bin", "d.bin"])  # no TTY: an agent cannot start the real install
+    class NoTty:
+        def isatty(self):
+            return False
+    def no_port():
+        raise AssertionError("the real port must never be opened by a test")
+    stage.open_stager = no_port
+    old = sys.stdin, sys.stdout
+    sys.stdin = NoTty()  # even in a real terminal this test must behave as "no human present"
+    try:
+        assert "terminal" in dies(stage.main, ["go", "i.bin", "d.bin"])  # an agent cannot start the real install
+    finally:
+        sys.stdin = old[0]
+    assert "usage" in dies(stage.main, ["park", "i.bin"])  # park/rehearse/dry need a dump argument, checked before any port
+    assert "no stock dump" in dies(stage.main, ["park", "i.bin", "missing.bin"])
 
 
 def test_compare():
