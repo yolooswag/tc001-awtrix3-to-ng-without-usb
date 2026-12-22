@@ -59,6 +59,25 @@ Other things to know:
 - Going back to AWTRIX 3 is **not tested**.
 - The Home Assistant script is an example for the author's instance (ids, user, prefix). Always run it as a dry run first.
 
+## Status and limits
+
+What is proven, and what is not. Read it before you rely on anything here.
+
+| Part | State |
+|---|---|
+| The install itself (stager, copy engine) | Done **once**, on **one** clock (Ulanzi TC001, ESP32, 4 MB, AWTRIX Light 0.98 to NG 1.3.0). It worked. That is the only real-hardware evidence. |
+| Other clocks, flash sizes, chips | **Untested.** 8/16 MB variants, ESP32-S2/S3/C3 and the TC002 are not supported. Offsets are for the 4 MB stock layout only. |
+| Windows | Only platform used. Linux and macOS behave differently on the serial port (DTR/RTS) and are untested. |
+| `tools/stage.py` (gated runner) | Written **after** the real install. Tested offline with a fake port and end to end against the stager in QEMU. **Never run on a real clock.** USB timing (CH340), real copy duration and the check for NG's boot line after `go` are unverified. |
+| QEMU tests | Show the logic and the final flash content (identical to the official image, corrupted image refused). They do **not** show real timing, real USB, Wi-Fi or NG's boot: NG reboot-loops in QEMU. |
+| Going back to AWTRIX 3 | **Untested.** |
+| The simple routes (hold reset while esptool starts, NG web flasher) | Failed on this clock. They may work on yours; try them first. |
+| Home Assistant script | An example for one instance (ids, user, prefix). Dry run first. |
+| AWTRIX 3 settings and icons | **Lost** during the install (the parking area overwrites the old SPIFFS). Back them up yourself; nothing here automates it. |
+
+Not affiliated with Ulanzi or the AWTRIX authors. No support, no warranty (MIT, see `LICENSE`). If your clock is bricked, that is on
+you. Open an issue only to improve the documentation.
+
 ## Why the normal routes failed
 
 | Route | Result |
