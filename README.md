@@ -14,9 +14,10 @@ worked example and check every address and offset against your own clock.
 
 **Try this first.** One TC001 owner reported that esptool worked on their clock after they
 [held the reset button, ran `esptool write-flash`, then released the button](https://github.com/Blueforcer/awtrix3/issues/791#issuecomment-3940728088)
-(AWTRIX 3 binaries in that report). It was **not tested on the clock used here**, so it is unknown whether it works for the
-NG image or for your board, but it is far less risky than anything below. Use the stager only if a normal USB flash does not
-work for you.
+(AWTRIX 3 binaries in that report). **It did not work on the clock used here**: with that exact sequence (see
+`tools/flash_usb_attempt.py`), esptool and the NG web flasher only got "Failed to connect" and the clock beeped. It may still
+work on yours, and it is far less risky than anything below, so try it before the stager. Use the stager only if a normal
+USB flash does not work for you.
 
 **Is your clock the same?** Everything here was checked on one Ulanzi TC001: ESP32, 4 MB flash, CH340 USB-serial, AWTRIX 3
 0.98. A different flash size, board revision or partition table makes every offset in this repository wrong. Dump the
