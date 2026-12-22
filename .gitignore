@@ -4,3 +4,4 @@ qemu/
 firmware/
 *.pw
 *pw*.txt
+.stage-state.json

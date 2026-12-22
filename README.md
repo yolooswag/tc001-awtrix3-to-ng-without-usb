@@ -12,6 +12,10 @@ worked example and check every address and offset against your own clock.
 
 ## Read this before you touch anything
 
+**Using an AI agent?** Tell it to read [`AGENT.md`](AGENT.md) first. It sets hard rules (dump first, stop at the first
+anomaly, the agent never runs the real install), the ordered safety gates with their pass conditions, what to redo if your
+clock is not the same one, and what to do when something fails. `tools/stage.py` runs the gated steps.
+
 **Try this first.** One TC001 owner reported that esptool worked on their clock after they
 [held the reset button, ran `esptool write-flash`, then released the button](https://github.com/Blueforcer/awtrix3/issues/791#issuecomment-3940728088)
 (AWTRIX 3 binaries in that report). **It did not work on the clock used here**: with that exact sequence (see
@@ -203,7 +207,9 @@ and rehearsal steps first.
 ```
 LICENSE        MIT
 stager/        PlatformIO project (firmware that does the copy)
-tools/         tool.py (serial helper), qemu_test.py (virtual install), flash_usb_attempt.py (the route that failed)
+AGENT.md       rules and gates for an AI agent (and a checklist for humans)
+tools/         stage.py (gated runner), tool.py (serial helper), qemu_test.py (virtual install),
+               test_stage.py (offline tests), flash_usb_attempt.py (the route that failed)
 homeassistant/ ha_migrate_ng.py (automation port, example)
 ```
 
